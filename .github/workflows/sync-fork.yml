@@ -35,10 +35,21 @@ jobs:
           git remote add upstream https://github.com/mtvpls/MoonTVPlus.git || \
             git remote set-url upstream https://github.com/mtvpls/MoonTVPlus.git
           git fetch upstream main
-          if git merge-base --is-ancestor upstream/main HEAD; then
-            echo "Already up to date with upstream."
-            exit 0
+
+          # 让 .github/workflows/ 与上游完全一致，仅保留 fork 独有的 sync-fork.yml。
+          # 不能只依赖 merge-base 判断：若此前合并时排除过 workflow 变更，
+          # upstream/main 已是祖先，单纯的 merge 不会补齐工作流差异。
+          git checkout upstream/main -- .github/workflows
+          while IFS= read -r f; do
+            if [ -n "$f" ] && [ "$f" != ".github/workflows/sync-fork.yml" ]; then
+              rm -f "$f"
+            fi
+          done < <(git diff --diff-filter=D --name-only HEAD upstream/main -- .github/workflows)
+          git add -A .github/workflows
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: sync workflows from upstream"
           fi
+
           git merge --no-edit upstream/main
           git push origin HEAD:main
           echo "Synced to $(git rev-parse --short upstream/main)."
